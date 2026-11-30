@@ -297,7 +297,8 @@
                         </ComboBox>
                         <TextBlock Text="Графика" Grid.Row="2" VerticalAlignment="Center" Margin="4,10"/>
                         <ComboBox x:Name="GpuBox" Grid.Row="2" Grid.Column="1" SelectedIndex="0">
-                            <ComboBoxItem Content="Совместимая (SwiftShader)" Tag="swiftshader"/>
+                            <ComboBoxItem Content="Автоматически (рекомендуется)" Tag="auto"/>
+                            <ComboBoxItem Content="Программная (SwiftShader)" Tag="swiftshader"/>
                             <ComboBoxItem Content="Аппаратная (Host)" Tag="host"/>
                         </ComboBox>
                     </Grid>
