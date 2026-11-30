@@ -14,8 +14,8 @@ The virtual device is created automatically. There is no ISO installer, manual p
 2. Open KEMTIZ.
 3. On the Home tab, review and accept the Google Android SDK license terms.
 4. Click **Установить Android 11**. KEMTIZ downloads the required components, verifies the Java and command-line-tools archives, then installs Android packages through Google's SDK Manager.
-5. When setup completes, click **Запустить телефон**.
-6. The Android Emulator opens in its own window. Its built-in right-side toolbar provides power, volume, rotation, screenshot, zoom, and extended device controls.
+5. When setup completes, KEMTIZ automatically starts Android 11 in its own window. On later launches, use **Запустить телефон** from the Home tab.
+6. The Android Emulator window has a built-in right-side toolbar for power, volume, rotation, screenshot, zoom, and extended device controls.
 
 The first setup requires an internet connection and several GB of free disk space. Android SDK downloads are served by Google; Java 17 is downloaded from Eclipse Adoptium. Progress details are exact for direct archive downloads. During Google SDK Manager package installation, KEMTIZ displays the manager's own progress output rather than inventing byte counts or network speed.
 
