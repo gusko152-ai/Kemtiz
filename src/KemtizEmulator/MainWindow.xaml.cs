@@ -88,6 +88,8 @@ public partial class MainWindow : Window
 
         if (info.Percent.HasValue)
             DownloadProgress.Value = Math.Clamp(info.Percent.Value, 0, 100);
+        else if (!info.DownloadedBytes.HasValue)
+            DownloadProgress.Value = 0;
 
         if (info.DownloadedBytes.HasValue)
         {
@@ -164,14 +166,30 @@ public partial class MainWindow : Window
             var progress = new Progress<InstallProgressInfo>(UpdateInstallProgress);
             await _service.EnsureAndroidReadyAsync(progress);
             Log("Android 11 установлен. Виртуальный диск пользователя создан и готов к сохранению данных.");
-            ProgressText.Text = "Android 11 готов к запуску";
             DownloadProgress.Value = 100;
             UpdateStatus();
 
-            MessageBox.Show(
-                "Android 11 успешно подготовлен. Теперь нажми «Запустить телефон».",
-                "KEMTIZ Emulator",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            if (TryStartAndroid(out var launchError))
+            {
+                ProgressText.Text = "Android 11 готов — окно эмулятора открывается";
+                Log("Первый запуск Android выполнен автоматически после установки.");
+                MessageBox.Show(
+                    "Android 11 успешно подготовлен. Окно Android Emulator уже открывается. " +
+                    "Первое включение системы может занять несколько минут.",
+                    "KEMTIZ Emulator",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                ProgressText.Text = "Android 11 установлен, но запуск не удался";
+                MessageBox.Show(
+                    "Android 11 установлен, но эмулятор не удалось запустить." +
+                    Environment.NewLine + Environment.NewLine + launchError +
+                    Environment.NewLine + Environment.NewLine +
+                    "Проверь AMD SVM в BIOS/UEFI и Windows Hypervisor Platform (WHPX).",
+                    "Android установлен — ошибка запуска",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {
@@ -189,23 +207,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private void LaunchAndroid_Click(object sender, RoutedEventArgs e)
+    private bool TryStartAndroid(out string error)
     {
         try
         {
             if (_androidProcess is { HasExited: false })
             {
-                MessageBox.Show("Android уже запущен.", "KEMTIZ",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
+                error = string.Empty;
+                return true;
             }
 
             if (!_service.IsAndroidInstalled)
-            {
-                MessageBox.Show("Сначала выполни установку Android 11 на вкладке «Главная».",
-                    "Android ещё не установлен", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
+                throw new FileNotFoundException(
+                    "Android 11 ещё не установлен. Сначала выполни установку на вкладке «Главная».");
 
             SaveSettingsFromUi();
             _service.ApplySettings(_settings);
@@ -220,12 +234,31 @@ public partial class MainWindow : Window
 
             Log("Android 11 запущен. Пользовательские данные сохраняются в AVD userdata-диске.");
             UpdateStatus();
+            error = string.Empty;
+            return true;
         }
         catch (Exception ex)
         {
+            error = ex.Message;
             Log("Ошибка запуска Android: " + ex);
+            UpdateStatus();
+            return false;
+        }
+    }
+
+    private void LaunchAndroid_Click(object sender, RoutedEventArgs e)
+    {
+        if (_androidProcess is { HasExited: false })
+        {
+            MessageBox.Show("Android уже запущен.", "KEMTIZ",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (!TryStartAndroid(out var error))
+        {
             MessageBox.Show(
-                ex.Message + Environment.NewLine + Environment.NewLine +
+                error + Environment.NewLine + Environment.NewLine +
                 "Проверь, что AMD SVM включён в BIOS/UEFI и Windows Hypervisor Platform включена в компонентах Windows.",
                 "Ошибка запуска",
                 MessageBoxButton.OK, MessageBoxImage.Error);
