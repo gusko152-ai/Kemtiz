@@ -274,9 +274,16 @@ public sealed class EmulatorService
         }
         catch
         {
+            // Close the exclusive writer before attempting to remove the partial file.
+            await output.DisposeAsync();
             if (File.Exists(temporary)) File.Delete(temporary);
             throw;
         }
+
+        // The archive must be closed before HashFileAsync opens it for reading.
+        // FileShare.None intentionally prevents other processes from touching an
+        // incomplete download, but it also blocks our own hash verification.
+        await output.DisposeAsync();
 
         var actualHash = await HashFileAsync(temporary, algorithm, token);
         if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
