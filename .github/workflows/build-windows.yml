@@ -37,13 +37,18 @@ jobs:
         shell: pwsh
         run: |
           $candidates = @(
-            "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-            "$env:ProgramFiles(x86)\Inno Setup 7\ISCC.exe",
-            "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+            "$env:ChocolateyInstall\lib\innosetup\tools\ISCC.exe",
+            "C:\ProgramData\chocolatey\lib\innosetup\tools\ISCC.exe"
           )
-          $compiler = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $compiler) { throw "ISCC.exe not found in standard Inno Setup install paths" }
+          $compiler = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $compiler) {
+            $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
+          }
+          if (-not $compiler) { throw "ISCC.exe not found. Checked standard Inno Setup and Chocolatey paths." }
           & $compiler '/DAppVersion=1.0.0' 'setup/KemtizEmulator.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compile failed' }
 
