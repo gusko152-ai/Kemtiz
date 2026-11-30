@@ -22,7 +22,7 @@ The first setup requires an internet connection and several GB of free disk spac
 ## Android 11 and compatibility
 
 - System image: Android 11 (API 30), x86_64, Google APIs.
-- The x86_64 Android 11 emulator images include support for many ARM/ARM64 application binaries through Google's translation support, but not every app or game is guaranteed to work.
+- Android 11 x86_64 images include x86, x86_64, ARMv7 and ARM64 ABIs. Google notes that some ARMv7 binaries may still fail; game compatibility is not guaranteed.
 - This is a Google Android SDK system image, not a Play Store-certified consumer phone. A Google Play Store system image is not installed by this build.
 - Some games may reject emulators or require hardware/DRM/anti-cheat features that are not available in a virtual device.
 
