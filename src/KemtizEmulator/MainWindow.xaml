@@ -51,7 +51,7 @@
                             <StackPanel>
                                 <TextBlock Text="Твой Android. На твоём ПК."
                                            FontSize="28" FontWeight="Bold" Margin="0,5,0,6"/>
-                                <TextBlock Text="Полноценная виртуальная система Android 11 с отдельным хранилищем приложений и данных."
+                                <TextBlock Text="Android 11 в горизонтальном режиме рабочего стола, на отдельном виртуальном диске и в полноэкранном окне."
                                            Foreground="{StaticResource Muted}" FontSize="14"
                                            TextWrapping="Wrap" MaxWidth="720"/>
                             </StackPanel>
@@ -76,7 +76,7 @@
                                     <ColumnDefinition Width="0.75*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="ВИРТУАЛЬНЫЙ ТЕЛЕФОН" FontSize="11"
+                                    <TextBlock Text="ANDROID DESKTOP SYSTEM" FontSize="11"
                                                Foreground="#AFA0FF" FontWeight="Bold"/>
                                     <TextBlock Text="KEMTIZ Android 11" FontSize="21"
                                                FontWeight="Bold" Margin="0,7,0,4"/>
@@ -87,7 +87,7 @@
                                         <Button x:Name="PrepareButton" Content="⬇  Установить Android 11"
                                                 Style="{StaticResource PrimaryButton}"
                                                 Click="Prepare_Click" MinWidth="220" Height="46"/>
-                                        <Button Content="▶  Запустить телефон"
+                                        <Button Content="▶  Запустить Android-ПК"
                                                 Click="LaunchAndroid_Click" MinWidth="180" Height="46"/>
                                         <Button Content="■  Выключить"
                                                 Style="{StaticResource QuietButton}"
@@ -198,7 +198,7 @@
                         <ColumnDefinition Width="0.9*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,18,0">
-                        <TextBlock Text="Панель телефона" FontSize="24" FontWeight="Bold"/>
+                        <TextBlock Text="Панель Android-ПК" FontSize="24" FontWeight="Bold"/>
                         <TextBlock Text="Быстрые команды отправляются в запущенный Android через ADB."
                                    Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,7,0,18"/>
                         <UniformGrid Columns="2">
@@ -272,7 +272,7 @@
             <TabItem Header="Настройки">
                 <StackPanel Margin="24" MaxWidth="760" HorizontalAlignment="Left">
                     <TextBlock Text="Производительность" FontSize="24" FontWeight="Bold"/>
-                    <TextBlock Text="Для ПК с 8 ГБ ОЗУ оставлен умеренный профиль. Изменения применятся при следующем запуске Android."
+                    <TextBlock Text="Профиль рассчитан на 8 ГБ ОЗУ и двухъядерный Athlon: 2 ядра, до 2048 МБ памяти, аппаратная графика и рабочий стол 1280×720. Изменения применяются при следующем запуске."
                                Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,18"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -311,7 +311,7 @@
                         <Button Content="Включить WHPX (администратор)"
                                 Click="EnableWHPX_Click"/>
                     </WrapPanel>
-                    <TextBlock Text="Если эмулятор не запускается, сначала проверь AMD SVM в BIOS/UEFI и Windows Hypervisor Platform (WHPX). Для стабильности на встроенной графике начни со SwiftShader."
+                    <TextBlock Text="Основной режим использует аппаратную графику Radeon. Если вместо изображения появятся артефакты или чёрный экран, переключи графику на SwiftShader."
                                Foreground="{StaticResource Muted}" TextWrapping="Wrap"
                                Margin="4,18,4,0"/>
                 </StackPanel>
@@ -339,7 +339,7 @@
         <Border Grid.Row="2" Background="#121925" BorderBrush="{StaticResource Line}"
                 BorderThickness="0,1,0,0" Padding="22,10">
             <DockPanel>
-                <TextBlock Text="KEMTIZ Emulator · Android 11 API 30"
+                <TextBlock Text="KEMTIZ Android Desktop · Android 11 API 30"
                            Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
                 <TextBlock Text="Android Emulator · WHPX"
                            Foreground="#AFA0FF" DockPanel.Dock="Right"
