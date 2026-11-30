@@ -107,38 +107,29 @@ public partial class MainWindow : Window
         {
             if (string.IsNullOrWhiteSpace(_service.QemuPath))
             {
-                Log("QEMU не найден. Загружаю Windows-установщик QEMU с проверкой SHA-512…");
-                SetProgress("Загрузка QEMU", 0);
-                var installer = await _service.DownloadQemuInstallerAsync(new Progress<int>(p => SetProgress($"Загрузка QEMU: {p}%", p)));
-                Log("Установщик QEMU загружен и проверен.");
-                _service.LaunchQemuInstaller(installer);
-                MessageBox.Show("Открылся официальный для QEMU проектом рекомендуемый Windows-сборщик QEMU (Stefan Weil). Заверши его обычную установку, затем снова нажми «Подготовить Android».", "Установка QEMU", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            Log("QEMU найден: " + _service.QemuPath);
-            var systemCheck = await CheckVirtualizationAsync();
-            Log(systemCheck);
-
-            if (!File.Exists(_service.IsoPath))
-            {
-                Log("Загружаю Bliss OS x86-64. Образ около 2 ГБ; проверка SHA-256 включена.");
-                SetProgress("Загрузка Android-образа", 0);
-                await _service.EnsureBlissImageAsync(new Progress<int>(p => SetProgress($"Загрузка Android: {p}%", p)));
-                Log("Образ Bliss OS загружен и проверен по SHA-256.");
+                Log("QEMU не найден. Устанавливаю его автоматически через winget…");
+                SetProgress("Автоматическая установка QEMU", 0);
+                await _service.EnsureQemuInstalledAsync();
+                Log("QEMU установлен: " + _service.QemuPath);
             }
             else
             {
-                Log("Проверяю существующий образ Bliss OS…");
-                await _service.EnsureBlissImageAsync(new Progress<int>(p => SetProgress($"Проверка образа: {p}%", p)));
-                Log("Образ Android проверен.");
+                Log("QEMU найден: " + _service.QemuPath);
             }
 
-            await _service.CreateVirtualDiskAsync(32);
-            Log("Виртуальный диск 32 ГБ готов.");
-            SetProgress("Android готов к установке", 100);
+            var systemCheck = await CheckVirtualizationAsync();
+            Log(systemCheck);
+
+            Log("Загружаю подготовленный Android Runtime. Проверка SHA-256 включена…");
+            SetProgress("Загрузка Android Runtime", 0);
+            await _service.EnsureAndroidRuntimeAsync(
+                new Progress<int>(p => SetProgress($"Загрузка Android: {p}%", p)));
+            Log("Android Runtime проверен и установлен в виртуальное устройство.");
+            SetProgress("Android готов к запуску", 100);
             UpdateStatus();
-            MessageBox.Show("Подготовка завершена. Перейди в раздел «Моё Android» и нажми «Установить Android».", "KEMTIZ Emulator", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(
+                "Подготовка завершена. Нажми «Запустить телефон». При первом запуске Android покажет обычную первоначальную настройку.",
+                "KEMTIZ Emulator", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
@@ -215,20 +206,15 @@ public partial class MainWindow : Window
 
     private void InstallAndroid_Click(object sender, RoutedEventArgs e)
     {
-        StartVm(installMode: true);
+        StartVm();
     }
 
     private void LaunchAndroid_Click(object sender, RoutedEventArgs e)
     {
-        if (!_service.IsAndroidInstalled)
-        {
-            MessageBox.Show("Сначала установи Bliss OS на виртуальный диск и нажми «Я завершил установку».", "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        StartVm(installMode: false);
+        StartVm();
     }
 
-    private void StartVm(bool installMode)
+    private void StartVm()
     {
         try
         {
@@ -238,7 +224,12 @@ public partial class MainWindow : Window
                 return;
             }
             SaveSettingsFromUi();
-            _vm = _service.StartAndroid(installMode, _settings, Log);
+            if (!_service.IsAndroidInstalled)
+            {
+                MessageBox.Show("Сначала нажми «Подготовить Android».", "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            _vm = _service.StartAndroid(_settings, Log);
             _vm.Exited += (_, _) => Dispatcher.Invoke(() =>
             {
                 Log("Процесс QEMU завершён.");
@@ -246,9 +237,7 @@ public partial class MainWindow : Window
                 _vm = null;
                 UpdateStatus();
             });
-            Log(installMode
-                ? "Открыт установочный образ Bliss OS в отдельном окне QEMU."
-                : "Запущен установленный Android в отдельном окне QEMU.");
+            Log("Запущен Android в отдельном окне QEMU.");
             UpdateStatus();
         }
         catch (Exception ex)
@@ -277,21 +266,6 @@ public partial class MainWindow : Window
         }
         await Task.Delay(1500);
         Log("Команда выключения отправлена. Дождись закрытия окна Android.");
-    }
-
-    private void MarkInstalled_Click(object sender, RoutedEventArgs e)
-    {
-        if (!File.Exists(_service.DiskPath))
-        {
-            MessageBox.Show("Виртуальный диск ещё не создан. Сначала нажми «Подготовить Android».", "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        var answer = MessageBox.Show("Подтверждаешь, что установщик Bliss OS завершил установку Android на виртуальный диск и загрузчик установлен?",
-            "Подтверждение установки", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return;
-        _service.MarkAndroidInstalled();
-        Log("Пользователь подтвердил установку Android на виртуальный диск.");
-        UpdateStatus();
     }
 
     private void SaveSettingsFromUi()
