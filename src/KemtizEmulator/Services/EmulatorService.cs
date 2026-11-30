@@ -124,7 +124,7 @@ public sealed class EmulatorService
         using var metadata = JsonDocument.Parse(await metadataResponse.Content.ReadAsStringAsync(token));
 
         var package = metadata.RootElement[0]
-            .GetProperty("binaries")[0]
+            .GetProperty("binary")
             .GetProperty("package");
 
         var downloadUrl = package.GetProperty("link").GetString()
