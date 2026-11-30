@@ -418,7 +418,7 @@ public partial class MainWindow : Window
     private void OpenSharedFolder_Click(object sender, RoutedEventArgs e)
     {
         Process.Start(new ProcessStartInfo("explorer.exe", _service.SharedPath) { UseShellExecute = true });
-        Log("Открыта папка Shared в Windows. Автоматическое подключение этой папки в Android пока не настроено.");
+        Log("Открыта папка передачи APK. Скопируй APK сюда, выключи Android и запусти его снова: KEMTIZ подключает папку как виртуальный USB-накопитель.");
     }
 
     private void ClearLog_Click(object sender, RoutedEventArgs e) => LogBox.Clear();
