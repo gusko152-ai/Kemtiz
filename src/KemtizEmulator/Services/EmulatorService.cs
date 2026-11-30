@@ -82,6 +82,49 @@ public sealed class EmulatorService
         await DownloadAndVerifyAsync(QemuInstallerUrl, target, QemuSha512, "SHA512", progress, token);
         return target;
     }
+    
+    public async Task EnsureQemuInstalledAsync(CancellationToken token = default)
+    {
+        if (!string.IsNullOrWhiteSpace(QemuPath)) return;
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = "winget.exe",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (var arg in new[]
+        {
+            "install", "--exact", "--id", "SoftwareFreedomConservancy.QEMU",
+            "--silent", "--accept-package-agreements", "--accept-source-agreements"
+        })
+            psi.ArgumentList.Add(arg);
+
+        using var process = new Process { StartInfo = psi };
+        try
+        {
+            process.Start();
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(
+                "Не удалось запустить winget для автоматической установки QEMU. Установи «Установщик приложений» Windows из Microsoft Store и повтори попытку.", ex);
+        }
+
+        var stdout = process.StandardOutput.ReadToEndAsync(token);
+        var stderr = process.StandardError.ReadToEndAsync(token);
+        await process.WaitForExitAsync(token);
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException(
+                "Автоматическая установка QEMU через winget завершилась с ошибкой. " +
+                (await stdout) + Environment.NewLine + (await stderr));
+
+        if (string.IsNullOrWhiteSpace(QemuPath))
+            throw new FileNotFoundException(
+                "Установка QEMU завершилась, но KEMTIZ пока не нашёл qemu-system-x86_64.exe. Перезапусти KEMTIZ и повтори подготовку.");
+    }
 
     public async Task EnsureBlissImageAsync(IProgress<int>? progress, CancellationToken token = default)
     {
