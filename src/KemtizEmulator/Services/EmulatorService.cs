@@ -458,7 +458,6 @@ public sealed class EmulatorService
                     var height = GetSystemMetrics(1);
                     SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height,
                         0x0020 | 0x0040); // SWP_FRAMECHANGED | SWP_SHOWWINDOW
-                    ShowWindowAsync(handle, 3); // SW_MAXIMIZE
                     return;
                 }
             }
@@ -476,9 +475,6 @@ public sealed class EmulatorService
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
         int x, int y, int cx, int cy, uint flags);
-
-    [DllImport("user32.dll")]
-    private static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int nIndex);
@@ -541,6 +537,26 @@ public sealed class EmulatorService
             psi.ArgumentList.Add(argument);
 
         return await RunProcessAsync(psi, token);
+    }
+
+
+    public async Task ConfigureAndroidDesktopModeAsync(CancellationToken token = default)
+    {
+        var commands = new[]
+        {
+            new[] { "shell", "settings", "put", "global", "enable_freeform_support", "1" },
+            new[] { "shell", "settings", "put", "global", "force_resizable_activities", "1" },
+            new[] { "shell", "settings", "put", "global", "force_desktop_mode_on_external_displays", "1" },
+            new[] { "shell", "settings", "put", "system", "accelerometer_rotation", "0" },
+            new[] { "shell", "settings", "put", "system", "user_rotation", "1" }
+        };
+
+        foreach (var command in commands)
+        {
+            var result = await RunAdbAsync(command, token);
+            if (result.ExitCode != 0)
+                throw new InvalidOperationException(result.Output);
+        }
     }
 
     public async Task CaptureScreenshotAsync(string destination, CancellationToken token = default)
