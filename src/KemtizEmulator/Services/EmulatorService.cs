@@ -357,9 +357,9 @@ public sealed class EmulatorService
         {
             ["hw.cpu.arch"] = "x86_64",
             ["hw.cpu.ncore"] = "2",
-            ["hw.ramSize"] = "2048",
+            ["hw.ramSize"] = Math.Clamp(settings.RamMb, 1536, 2048).ToString(),
             ["hw.gpu.enabled"] = "yes",
-            ["hw.gpu.mode"] = "host",
+            ["hw.gpu.mode"] = (settings.GpuMode == "swiftshader" ? "swiftshader" : "host"),
             ["hw.keyboard"] = "yes",
             ["hw.lcd.width"] = DesktopWidth.ToString(),
             ["hw.lcd.height"] = DesktopHeight.ToString(),
@@ -367,10 +367,9 @@ public sealed class EmulatorService
             ["hw.initialOrientation"] = "landscape",
             ["hw.camera.back"] = "none",
             ["hw.camera.front"] = "none",
-            ["hw.audioInput"] = "no",
             ["disk.dataPartition.size"] = "6G",
             ["showDeviceFrame"] = "no",
-            ["hw.audioInput"] = "yes",
+            ["hw.audioInput"] = "no",
             ["hw.audioOutput"] = "yes"
         };
 
@@ -411,9 +410,9 @@ public sealed class EmulatorService
         {
             "-avd", AvdName,
             "-port", "5554",
-            "-memory", "2048",
+            "-memory", Math.Clamp(settings.RamMb, 1536, 2048).ToString(),
             "-cores", "2",
-            "-gpu", "host",
+            "-gpu", settings.GpuMode == "swiftshader" ? "swiftshader" : "host",
             "-no-boot-anim",
             "-netdelay", "none",
             "-netspeed", "full"
