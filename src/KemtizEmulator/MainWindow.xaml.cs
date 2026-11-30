@@ -394,7 +394,7 @@ public partial class MainWindow : Window
     {
         _settings.RamMb = SelectedInt(RamBox, 2048);
         _settings.CpuCores = SelectedInt(CpuBox, 2);
-        _settings.GpuMode = SelectedTag(GpuBox, "swiftshader_indirect");
+        _settings.GpuMode = SelectedTag(GpuBox, "host");
         _settings.Save();
     }
 
