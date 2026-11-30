@@ -345,8 +345,8 @@ public sealed class EmulatorService
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["hw.cpu.arch"] = "x86_64",
-            ["hw.cpu.ncore"] = Math.Clamp(settings.CpuCores, 1, 4).ToString(),
-            ["hw.ramSize"] = Math.Clamp(settings.RamMb, 1536, 3072).ToString(),
+            ["hw.cpu.ncore"] = Math.Clamp(settings.CpuCores, 1, 2).ToString(),
+            ["hw.ramSize"] = Math.Clamp(settings.RamMb, 1536, 2560).ToString(),
             ["hw.gpu.enabled"] = "yes",
             ["hw.gpu.mode"] = settings.GpuMode,
             ["hw.keyboard"] = "yes",
@@ -396,8 +396,7 @@ public sealed class EmulatorService
         {
             "-avd", AvdName,
             "-port", "5554",
-            "-memory", Math.Clamp(settings.RamMb, 1536, 3072).ToString(),
-            "-cores", Math.Clamp(settings.CpuCores, 1, 4).ToString(),
+            "-memory", Math.Clamp(settings.RamMb, 1536, 2560).ToString(),
             "-gpu", settings.GpuMode,
             "-no-boot-anim",
             "-netdelay", "none",
