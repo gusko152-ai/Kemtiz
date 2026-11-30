@@ -189,6 +189,9 @@ public sealed class EmulatorService
         Add("-device"); Add("usb-kbd");
         Add("-netdev"); Add("user,id=net0,hostfwd=tcp:127.0.0.1:5555-:5555");
         Add("-device"); Add("virtio-net-pci,netdev=net0");
+        var sharedDirectory = SharedPath.Replace('\\', '/');
+        Add("-drive"); Add($"file=fat:{sharedDirectory},format=raw,if=none,id=sharedapk,readonly=on");
+        Add("-device"); Add("usb-storage,drive=sharedapk");
         Add("-monitor"); Add("tcp:127.0.0.1:4444,server,nowait");
         Add("-rtc"); Add("base=localtime");
         if (installMode)
