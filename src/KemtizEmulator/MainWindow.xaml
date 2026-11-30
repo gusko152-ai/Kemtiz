@@ -84,7 +84,12 @@
             <TabItem Header="Установка APK">
                 <StackPanel Margin="24">
                     <TextBlock Text="Установка Android-приложений" FontSize="24" FontWeight="Bold"/>
-                    <TextBlock Text="APK можно установить через ADB, если в Bliss OS включён ADB по сети и он слушает порт 5555. QEMU уже пробрасывает этот порт на localhost." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,18"/>
+                    <TextBlock Text="Переноси APK через виртуальный USB-накопитель: скопируй файл в папку KEMTIZ на Windows, затем открой её внутри Android через приложение «Файлы»." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,14"/>
+                    <Button Content="Открыть папку передачи APK в Windows" Style="{StaticResource PrimaryButton}" Click="OpenSharedFolder_Click" HorizontalAlignment="Left" MinWidth="280"/>
+                    <Border Background="#1B2230" CornerRadius="9" Padding="14" Margin="4,12,4,18">
+                        <TextBlock Text="1. Полностью выключи Android.  2. Скопируй APK в папку передачи.  3. Запусти Android заново.  4. В Bliss OS открой «Файлы» → USB-накопитель и нажми на APK. Имя файла лучше оставить латиницей. QEMU считывает содержимое папки при запуске виртуального устройства." TextWrapping="Wrap" Foreground="#D2D7E1"/>
+                    </Border>
+                    <TextBlock Text="Дополнительно: установка через ADB" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,5"/>
                     <TextBlock Text="Путь к adb.exe" FontWeight="SemiBold"/>
                     <DockPanel>
                         <TextBox x:Name="AdbPathBox" MinWidth="400"/>
