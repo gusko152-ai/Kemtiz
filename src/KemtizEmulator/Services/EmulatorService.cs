@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -19,6 +20,9 @@ public sealed class EmulatorService
         "https://sourceforge.net/projects/blissos-x86/files/latest/download";
     public const string BlissSha256 =
         "97a59efca5bd675d1b062931cd3642d8262bac392e9adfba63a38fb43ff0f255";
+    public const string RuntimeArchiveUrl =
+        "https://github.com/gusko152-ai/Kemtiz/releases/download/android-runtime/KEMTIZ-Android-Runtime.zip";
+    public const string RuntimeSha256Url = RuntimeArchiveUrl + ".sha256";
     public const string QemuInstallerUrl =
         "https://qemu.weilnetz.de/w64/qemu-w64-setup-20260811.exe";
     public const string QemuSha512 =
@@ -28,8 +32,10 @@ public sealed class EmulatorService
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KemtizEmulator");
     public string IsoPath => Path.Combine(DataRoot, "images", "BlissOS-14.10.3-x86_64.iso");
     public string DiskPath => Path.Combine(DataRoot, "devices", "Kemtiz-Android.qcow2");
+    public string KernelPath => Path.Combine(DataRoot, "devices", "kernel");
+    public string InitrdPath => Path.Combine(DataRoot, "devices", "initrd.img");
+    public string RuntimeArchivePath => Path.Combine(DataRoot, "downloads", "KEMTIZ-Android-Runtime.zip");
     public string SharedPath => Path.Combine(DataRoot, "Shared");
-    public string MarkerPath => Path.Combine(DataRoot, "devices", "android-installed.marker");
     public string QemuPath => FindProgram("qemu-system-x86_64.exe");
     public string QemuImgPath => FindProgram("qemu-img.exe");
     public string DefaultAdbPath => FindProgram("adb.exe");
@@ -87,6 +93,62 @@ public sealed class EmulatorService
             File.Delete(IsoPath);
         }
         await DownloadAndVerifyAsync(BlissIsoUrl, IsoPath, BlissSha256, "SHA256", progress, token);
+    }
+    
+    public bool IsAndroidInstalled =>
+        File.Exists(DiskPath) && File.Exists(KernelPath) && File.Exists(InitrdPath);
+
+    public async Task EnsureAndroidRuntimeAsync(IProgress<int>? progress, CancellationToken token = default)
+    {
+        if (IsAndroidInstalled) return;
+
+        var downloads = Path.Combine(DataRoot, "downloads");
+        Directory.CreateDirectory(downloads);
+        Directory.CreateDirectory(Path.GetDirectoryName(DiskPath)!);
+
+        LogicallyDeleteInvalidRuntime();
+
+        var checksumText = await Http.GetStringAsync(RuntimeSha256Url, token);
+        var expectedHash = checksumText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(expectedHash) || expectedHash.Length != 64 ||
+            !expectedHash.All(Uri.IsHexDigit))
+            throw new InvalidDataException("Сервер сборки Android вернул некорректную SHA-256 контрольную сумму.");
+
+        await DownloadAndVerifyAsync(RuntimeArchiveUrl, RuntimeArchivePath, expectedHash,
+            "SHA256", progress, token);
+
+        var staging = Path.Combine(downloads, "runtime-extract");
+        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            ZipFile.ExtractToDirectory(RuntimeArchivePath, staging, true);
+            var disk = Directory.GetFiles(staging, "*.qcow2", SearchOption.AllDirectories).FirstOrDefault();
+            var kernel = Directory.GetFiles(staging, "kernel", SearchOption.AllDirectories).FirstOrDefault();
+            var initrd = Directory.GetFiles(staging, "initrd.img", SearchOption.AllDirectories).FirstOrDefault();
+            if (disk is null || kernel is null || initrd is null)
+                throw new InvalidDataException("Архив Android неполный: не найдены виртуальный диск, kernel или initrd.img.");
+
+            File.Copy(disk, DiskPath, true);
+            File.Copy(kernel, KernelPath, true);
+            File.Copy(initrd, InitrdPath, true);
+        }
+        finally
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        }
+
+        if (!IsAndroidInstalled)
+            throw new InvalidDataException("Не удалось подготовить файлы Android после распаковки.");
+    }
+
+    private void LogicallyDeleteInvalidRuntime()
+    {
+        foreach (var path in new[] { DiskPath, KernelPath, InitrdPath })
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
     }
 
     private static async Task DownloadAndVerifyAsync(
@@ -151,26 +213,12 @@ public sealed class EmulatorService
         });
     }
 
-    public async Task CreateVirtualDiskAsync(int sizeGb, CancellationToken token = default)
-    {
-        if (File.Exists(DiskPath)) return;
-        var qemuImg = QemuImgPath;
-        if (string.IsNullOrWhiteSpace(qemuImg))
-            throw new FileNotFoundException("Не найден qemu-img.exe. Переустанови QEMU и повтори запуск.");
-
-        var result = await RunProcessAsync(qemuImg, new[] { "create", "-f", "qcow2", DiskPath, $"{sizeGb}G" }, token);
-        if (result.ExitCode != 0)
-            throw new InvalidOperationException("Не удалось создать виртуальный диск: " + result.Output);
-    }
-
-    public Process StartAndroid(bool installMode, AppSettings settings, Action<string> log)
+    public Process StartAndroid(AppSettings settings, Action<string> log)
     {
         if (string.IsNullOrWhiteSpace(QemuPath) || !File.Exists(QemuPath))
             throw new FileNotFoundException("QEMU не найден. Нажми «Подготовить Android».");
-        if (!File.Exists(DiskPath))
-            throw new FileNotFoundException("Виртуальный диск не найден. Сначала подготовь Android.");
-        if (installMode && !File.Exists(IsoPath))
-            throw new FileNotFoundException("ISO-образ Android не найден. Сначала подготовь Android.");
+        if (!IsAndroidInstalled)
+            throw new FileNotFoundException("Android Runtime не найден. Сначала нажми «Подготовить Android».");
 
         var psi = new ProcessStartInfo
         {
@@ -189,6 +237,9 @@ public sealed class EmulatorService
         Add("-smp"); Add(Math.Clamp(settings.CpuCores, 1, 2).ToString());
         Add("-m"); Add(Math.Clamp(settings.RamMb, 1536, 3072).ToString());
         Add("-drive"); Add($"file={DiskPath},if=virtio,format=qcow2,cache=writeback");
+        Add("-kernel"); Add(KernelPath);
+        Add("-initrd"); Add(InitrdPath);
+        Add("-append"); Add("root=/dev/ram0 quiet SRC=/ console=ttyS0 androidboot.enable_console=1");
         Add("-vga"); Add(settings.VideoAdapter == "std" ? "std" : "virtio");
         Add("-display"); Add("sdl");
         Add("-usb");
@@ -201,16 +252,6 @@ public sealed class EmulatorService
         Add("-device"); Add("usb-storage,drive=sharedapk");
         Add("-monitor"); Add("tcp:127.0.0.1:4444,server,nowait");
         Add("-rtc"); Add("base=localtime");
-        if (installMode)
-        {
-            Add("-cdrom"); Add(IsoPath);
-            Add("-boot"); Add("menu=on,order=d");
-        }
-        else
-        {
-            Add("-boot"); Add("menu=on,order=c");
-        }
-
         var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         process.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) log(e.Data); };
         process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) log(e.Data); };
@@ -264,11 +305,4 @@ public sealed class EmulatorService
         return (process.ExitCode, (await stdout) + Environment.NewLine + (await stderr));
     }
 
-    public bool IsAndroidInstalled => File.Exists(MarkerPath);
-
-    public void MarkAndroidInstalled()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(MarkerPath)!);
-        File.WriteAllText(MarkerPath, DateTimeOffset.UtcNow.ToString("O"));
-    }
 }
