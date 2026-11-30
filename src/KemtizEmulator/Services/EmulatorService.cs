@@ -153,7 +153,7 @@ public sealed class EmulatorService
 
         var manifest = await Http.GetStringAsync(RuntimeManifestUrl, token);
         var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in manifest.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var line in manifest.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length >= 2 && parts[0].Length == 64 && parts[0].All(Uri.IsHexDigit))
