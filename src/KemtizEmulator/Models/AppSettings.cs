@@ -7,8 +7,7 @@ public sealed class AppSettings
 {
     public int RamMb { get; set; } = 2048;
     public int CpuCores { get; set; } = 2;
-    public string VideoAdapter { get; set; } = "virtio";
-    public string AdbPath { get; set; } = "";
+    public string GpuMode { get; set; } = "swiftshader_indirect";
 
     public static string SettingsPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -22,12 +21,14 @@ public sealed class AppSettings
                 return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new();
         }
         catch { }
+
         return new AppSettings();
     }
 
     public void Save()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(
+            this, new JsonSerializerOptions { WriteIndented = true }));
     }
 }
