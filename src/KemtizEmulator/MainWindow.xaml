@@ -289,17 +289,15 @@
                             <ComboBoxItem Content="1536 МБ" Tag="1536"/>
                             <ComboBoxItem Content="2048 МБ (рекомендуется)" Tag="2048"/>
                             <ComboBoxItem Content="2560 МБ" Tag="2560"/>
-                            <ComboBoxItem Content="3072 МБ" Tag="3072"/>
                         </ComboBox>
                         <TextBlock Text="Ядра процессора" Grid.Row="1" VerticalAlignment="Center" Margin="4,10"/>
                         <ComboBox x:Name="CpuBox" Grid.Row="1" Grid.Column="1" SelectedIndex="1">
                             <ComboBoxItem Content="1 ядро" Tag="1"/>
                             <ComboBoxItem Content="2 ядра" Tag="2"/>
-                            <ComboBoxItem Content="4 ядра" Tag="4"/>
                         </ComboBox>
                         <TextBlock Text="Графика" Grid.Row="2" VerticalAlignment="Center" Margin="4,10"/>
                         <ComboBox x:Name="GpuBox" Grid.Row="2" Grid.Column="1" SelectedIndex="0">
-                            <ComboBoxItem Content="Совместимая (SwiftShader)" Tag="swiftshader_indirect"/>
+                            <ComboBoxItem Content="Совместимая (SwiftShader)" Tag="swiftshader"/>
                             <ComboBoxItem Content="Аппаратная (Host)" Tag="host"/>
                         </ComboBox>
                     </Grid>
