@@ -7,7 +7,7 @@ public sealed class AppSettings
 {
     public int RamMb { get; set; } = 2048;
     public int CpuCores { get; set; } = 2;
-    public string GpuMode { get; set; } = "swiftshader";
+    public string GpuMode { get; set; } = "auto";
 
     public static string SettingsPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
