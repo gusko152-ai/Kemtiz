@@ -22,7 +22,7 @@
                         <Run Text="KEMTIZ" Foreground="#FFFFFF"/>
                         <Run Text=" EMULATOR" Foreground="#9C83FF"/>
                     </TextBlock>
-                    <TextBlock Text="Android для Windows 11 · Preview 1.0" Foreground="{StaticResource Muted}" FontSize="12" Margin="1,3,0,0"/>
+                    <TextBlock Text="Android для Windows 11 · Preview 1.1" Foreground="{StaticResource Muted}" FontSize="12" Margin="1,3,0,0"/>
                 </StackPanel>
                 <Border Grid.Column="1" Background="#222938" CornerRadius="18" Padding="14,8" VerticalAlignment="Center">
                     <TextBlock x:Name="StatusText" Text="● Не настроен" Foreground="#F2C078" FontWeight="SemiBold"/>
@@ -35,7 +35,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="24">
                         <TextBlock Text="Твой Android-телефон на ПК" FontSize="27" FontWeight="Bold" Margin="0,4,0,8"/>
-                        <TextBlock Text="KEMTIZ запускает настоящую Android-систему в отдельном окне. Подготовка скачает Android-образ, проверит его контрольную сумму и создаст виртуальный диск." Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" MaxWidth="850"/>
+                        <TextBlock Text="KEMTIZ автоматически устанавливает QEMU, загружает подготовленную Android-систему, проверяет файлы и создаёт виртуальное устройство. Ручная установка Android и разметка диска не нужны." Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" MaxWidth="850"/>
                         <Border Background="#211D35" BorderBrush="#51417E" BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,22,0,18">
                             <StackPanel>
                                 <TextBlock Text="Оптимальный профиль для твоего ПК" FontSize="16" FontWeight="SemiBold"/>
@@ -54,7 +54,7 @@
                             <TextBlock x:Name="ProgressText" Text="Ожидание" Foreground="{StaticResource Muted}" Margin="0,7,0,0"/>
                         </StackPanel>
                         <TextBlock Text="Порядок действий" FontSize="17" FontWeight="SemiBold" Margin="4,26,0,8"/>
-                        <TextBlock Text="1. Подготовить Android — установить QEMU, скачать Bliss OS и создать виртуальный диск.&#10;2. Установить Android — открыть установщик Bliss OS внутри отдельного окна и установить систему на виртуальный диск.&#10;3. Отметить «Android установлен» и запускать телефон без ISO при следующих запусках." Foreground="#C7CEDA" TextWrapping="Wrap" LineHeight="24" Margin="4,0,0,10"/>
+                        <TextBlock Text="1. Нажми «Подготовить Android» — KEMTIZ автоматически установит QEMU и загрузит Android Runtime.&#10;2. Нажми «Запустить телефон» — Android откроется в отдельном окне.&#10;3. Пройди первоначальную настройку Android, как на новом телефоне." Foreground="#C7CEDA" TextWrapping="Wrap" LineHeight="24" Margin="4,0,0,10"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -65,16 +65,14 @@
                         <TextBlock Text="Виртуальное устройство" FontSize="24" FontWeight="Bold"/>
                         <TextBlock Text="Система открывается в отдельном окне QEMU. При первой установке виртуальный диск изолирован от дисков Windows." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,16"/>
                         <WrapPanel>
-                            <Button Content="①  Установить Android" Style="{StaticResource PrimaryButton}" Click="InstallAndroid_Click" MinWidth="190" Height="46"/>
-                            <Button Content="▶  Запустить телефон" Click="LaunchAndroid_Click" MinWidth="180" Height="46"/>
+                            <Button Content="▶  Запустить телефон" Style="{StaticResource PrimaryButton}" Click="LaunchAndroid_Click" MinWidth="190" Height="46"/>
                             <Button Content="■  Выключить Android" Click="StopAndroid_Click" MinWidth="180" Height="46"/>
-                            <Button Content="✓  Я завершил установку" Click="MarkInstalled_Click" MinWidth="190" Height="46"/>
                         </WrapPanel>
                         <Border Background="#1B2230" CornerRadius="10" Padding="18" Margin="4,22,4,0">
                             <StackPanel>
-                                <TextBlock Text="Первичная установка Bliss OS" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                                <TextBlock Text="1. Нажми «Установить Android». В меню Bliss выбери пункт Installation / Install Bliss OS to hard disk.&#10;2. Выбери виртуальный диск около 32 ГБ (обычно /dev/vda). Он создан KEMTIZ и не является диском Windows.&#10;3. Создай таблицу разделов и раздел ext4, подтверди установку загрузчика GRUB, если мастер предложит.&#10;4. После завершения выключи виртуальную машину. Нажми «Я завершил установку», затем «Запустить телефон»." TextWrapping="Wrap" Foreground="#D2D7E1" LineHeight="23"/>
-                                <TextBlock Text="Не выбирай физический диск или раздел Windows. В списке установщика должен быть только виртуальный диск QEMU размером около 32 ГБ." Foreground="#FFC77D" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                                <TextBlock Text="Автоматическая установка" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                <TextBlock Text="1. На вкладке «Главная» нажми «Подготовить Android». KEMTIZ загрузит и проверит готовый системный образ.&#10;2. Дождись сообщения «Android готов к запуску».&#10;3. Нажми «Запустить телефон» и заверши стандартную первоначальную настройку Android." TextWrapping="Wrap" Foreground="#D2D7E1" LineHeight="23"/>
+                                <TextBlock Text="Системный диск Android хранится отдельно от Windows в папке данных KEMTIZ. Установщик не форматирует физические диски компьютера." Foreground="#9FD8B0" TextWrapping="Wrap" Margin="0,12,0,0"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
