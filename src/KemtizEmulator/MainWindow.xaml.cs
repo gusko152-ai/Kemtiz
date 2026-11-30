@@ -207,6 +207,38 @@ public partial class MainWindow : Window
         }
     }
 
+
+    private async Task ApplyDesktopModeWhenReadyAsync()
+    {
+        try
+        {
+            for (var attempt = 0; attempt < 120; attempt++)
+            {
+                if (_androidProcess is null || _androidProcess.HasExited) return;
+
+                try
+                {
+                    var boot = await _service.RunAdbAsync(new[] { "shell", "getprop", "sys.boot_completed" });
+                    if (boot.ExitCode == 0 && boot.Output.Trim() == "1")
+                    {
+                        await _service.ConfigureAndroidDesktopModeAsync();
+                        Log("Android desktop mode enabled: freeform windows, resizable apps, landscape.");
+                        return;
+                    }
+                }
+                catch { }
+
+                await Task.Delay(1000);
+            }
+
+            Log("Android загрузился дольше обычного; режим рабочего стола можно применить при следующем запуске.");
+        }
+        catch (Exception ex)
+        {
+            Log("Не удалось включить дополнительные функции рабочего стола Android: " + ex.Message);
+        }
+    }
+
     private bool TryStartAndroid(out string error)
     {
         try
@@ -224,6 +256,7 @@ public partial class MainWindow : Window
             SaveSettingsFromUi();
             _service.ApplySettings(_settings);
             _androidProcess = _service.StartAndroid(_settings, Log);
+            _ = ApplyDesktopModeWhenReadyAsync();
             _androidProcess.Exited += (_, _) => Dispatcher.InvokeAsync(() =>
             {
                 Log("Окно Android Emulator закрыто.");
