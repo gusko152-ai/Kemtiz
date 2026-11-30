@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 using KemtizEmulator.Models;
 
 namespace KemtizEmulator.Services;
@@ -31,6 +32,9 @@ public sealed class EmulatorService
     private const string SystemImagePackage =
         "system-images;android-30;google_apis;x86_64";
     private const string AvdName = "KEMTIZ_Android_11";
+    private const int DesktopWidth = 1280;
+    private const int DesktopHeight = 720;
+    private const int DesktopDensity = 160;
 
     public string DataRoot { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KemtizEmulator");
@@ -352,14 +356,18 @@ public sealed class EmulatorService
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["hw.cpu.arch"] = "x86_64",
-            ["hw.cpu.ncore"] = Math.Clamp(settings.CpuCores, 1, 2).ToString(),
-            ["hw.ramSize"] = Math.Clamp(settings.RamMb, 1536, 2560).ToString(),
+            ["hw.cpu.ncore"] = "2",
+            ["hw.ramSize"] = "2048",
             ["hw.gpu.enabled"] = "yes",
-            ["hw.gpu.mode"] = settings.GpuMode,
+            ["hw.gpu.mode"] = "host",
             ["hw.keyboard"] = "yes",
-            ["hw.lcd.width"] = "1080",
-            ["hw.lcd.height"] = "1920",
-            ["hw.lcd.density"] = "420",
+            ["hw.lcd.width"] = DesktopWidth.ToString(),
+            ["hw.lcd.height"] = DesktopHeight.ToString(),
+            ["hw.lcd.density"] = DesktopDensity.ToString(),
+            ["hw.initialOrientation"] = "landscape",
+            ["hw.camera.back"] = "none",
+            ["hw.camera.front"] = "none",
+            ["hw.audioInput"] = "no",
             ["disk.dataPartition.size"] = "6G",
             ["showDeviceFrame"] = "no",
             ["hw.audioInput"] = "yes",
@@ -403,8 +411,9 @@ public sealed class EmulatorService
         {
             "-avd", AvdName,
             "-port", "5554",
-            "-memory", Math.Clamp(settings.RamMb, 1536, 2560).ToString(),
-            "-gpu", settings.GpuMode,
+            "-memory", "2048",
+            "-cores", "2",
+            "-gpu", "host",
             "-no-boot-anim",
             "-netdelay", "none",
             "-netspeed", "full"
@@ -426,8 +435,54 @@ public sealed class EmulatorService
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
+        _ = Task.Run(() => MakeEmulatorFullscreen(process));
         return process;
     }
+
+
+    private static void MakeEmulatorFullscreen(Process process)
+    {
+        // Wait for the native emulator window to be created, then turn it into
+        // a borderless full-screen desktop surface on the primary monitor.
+        for (var attempt = 0; attempt < 120 && !process.HasExited; attempt++)
+        {
+            try
+            {
+                process.Refresh();
+                var handle = process.MainWindowHandle;
+                if (handle != IntPtr.Zero)
+                {
+                    var style = GetWindowLongPtr(handle, -16).ToInt64();
+                    const long remove = 0x00C00000L | 0x00040000L | 0x00020000L | 0x00010000L;
+                    SetWindowLongPtr(handle, -16, new IntPtr(style & ~remove));
+                    var width = GetSystemMetrics(0);
+                    var height = GetSystemMetrics(1);
+                    SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height,
+                        0x0020 | 0x0040); // SWP_FRAMECHANGED | SWP_SHOWWINDOW
+                    ShowWindowAsync(handle, 3); // SW_MAXIMIZE
+                    return;
+                }
+            }
+            catch { }
+            Thread.Sleep(250);
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
+        int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
 
     public async Task StopAndroidAsync(Process? process, CancellationToken token = default)
     {
