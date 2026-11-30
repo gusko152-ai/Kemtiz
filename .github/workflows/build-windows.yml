@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: kemtiz-windows-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
@@ -32,10 +36,15 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          $compiler = Get-ChildItem 'C:\Program Files (x86)' -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $compiler) { $compiler = Get-ChildItem 'C:\Program Files' -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
-          if (-not $compiler) { throw 'ISCC.exe not found' }
-          & $compiler.FullName '/DAppVersion=1.0.0' 'setup/KemtizEmulator.iss'
+          $candidates = @(
+            "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles(x86)\Inno Setup 7\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+          )
+          $compiler = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $compiler) { throw "ISCC.exe not found in standard Inno Setup install paths" }
+          & $compiler '/DAppVersion=1.0.0' 'setup/KemtizEmulator.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compile failed' }
 
       - name: Upload Windows installer
