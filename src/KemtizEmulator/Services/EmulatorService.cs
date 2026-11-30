@@ -16,7 +16,7 @@ public sealed class EmulatorService
     };
 
     public const string BlissIsoUrl =
-        "https://sourceforge.net/projects/blissos-x86/files/Official/Bliss-Surface-v14.10.3-x86_64-OFFICIAL-foss-20241013.iso/download";
+        "https://sourceforge.net/projects/blissos-x86/files/latest/download";
     public const string BlissSha256 =
         "97a59efca5bd675d1b062931cd3642d8262bac392e9adfba63a38fb43ff0f255";
     public const string QemuInstallerUrl =
@@ -99,7 +99,12 @@ public sealed class EmulatorService
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd("KemtizEmulator/1.0");
         using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            var finalUrl = response.RequestMessage?.RequestUri?.ToString() ?? url;
+            throw new HttpRequestException(
+                $"Сервер загрузки Android вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). Адрес: {finalUrl}");
+        }
 
         var total = response.Content.Headers.ContentLength ?? -1L;
         await using (var input = await response.Content.ReadAsStreamAsync(token))
