@@ -1,71 +1,89 @@
 # KEMTIZ Emulator
 
-Windows 11 x64 desktop launcher for a persistent Android virtual device.
+KEMTIZ is a Windows desktop launcher for an Android 11 virtual device.
 
-## First-run experience
+## What it installs
 
-1. Install KEMTIZ from the Windows setup EXE.
-2. Start KEMTIZ and click **Подготовить Android**.
-3. If QEMU is missing, KEMTIZ installs it silently through Windows Package Manager (WinGet).
-4. KEMTIZ downloads the prebuilt Android runtime from the KEMTIZ GitHub release and verifies every file against SHA-256.
-5. Click **Запустить телефон**. Android boots directly in its own window; no Bliss installer, partition editor, or GRUB setup is required.
-6. Complete Android's normal first-boot welcome screens.
+The first-run setup downloads and installs the official Android SDK command-line tools, a portable Java 17 runtime, Android Emulator, Android Platform Tools (ADB), and the **Android 11 / API 30 / Google APIs x86_64** system image.
 
-The Android runtime is built in GitHub Actions from the Bliss OS x86-64 FOSS ISO. The workflow verifies the original ISO SHA-256, builds a persistent ext4 data/system disk, converts it to QCOW2, and publishes the disk, kernel, initrd and SHA256SUMS as the `android-runtime` prerelease.
+The virtual device is created automatically. There is no ISO installer, manual partitioning, GRUB setup, or separate QEMU installation step.
 
-## Build and install KEMTIZ
+## First launch
 
-The workflow `.github/workflows/build-windows.yml` publishes a self-contained .NET 8 WPF application and packages it with Inno Setup. The installer artifact is named `KEMTIZ-Emulator-Setup-x64`.
+1. Download and install **KEMTIZ Emulator** using the Windows x64 setup EXE.
+2. Open KEMTIZ.
+3. On the Home tab, review and accept the Google Android SDK license terms.
+4. Click **Установить Android 11**. KEMTIZ downloads the required components, verifies the Java and command-line-tools archives, then installs Android packages through Google's SDK Manager.
+5. When setup completes, click **Запустить телефон**.
+6. The Android Emulator opens in its own window. Its built-in right-side toolbar provides power, volume, rotation, screenshot, zoom, and extended device controls.
 
-The runtime image is built by `.github/workflows/build-android-runtime.yml` and published as the `android-runtime` GitHub prerelease.
+The first setup requires an internet connection and several GB of free disk space. Android SDK downloads are served by Google; Java 17 is downloaded from Eclipse Adoptium. Progress details are exact for direct archive downloads. During Google SDK Manager package installation, KEMTIZ displays the manager's own progress output rather than inventing byte counts or network speed.
 
-## Features
+## Android 11 and compatibility
 
-- Native Windows WPF application (.NET 8, self-contained).
-- QEMU system emulation in a separate window.
-- WHPX hardware virtualization.
-- Persistent 24 GB QCOW2 Android disk.
-- Direct kernel/initrd boot; no interactive Android OS installation wizard.
-- Automatic QEMU installation through WinGet when it is not already present.
-- Automatic Android runtime download and SHA-256 verification.
-- APK transfer through a read-only virtual USB/FAT volume backed by a Windows folder.
-- Optional ADB-over-TCP APK installation when the guest image has ADB enabled and the user supplies adb.exe.
+- System image: Android 11 (API 30), x86_64, Google APIs.
+- The x86_64 Android 11 emulator images include support for many ARM/ARM64 application binaries through Google's translation support, but not every app or game is guaranteed to work.
+- This is a Google Android SDK system image, not a Play Store-certified consumer phone. A Google Play Store system image is not installed by this build.
+- Some games may reject emulators or require hardware/DRM/anti-cheat features that are not available in a virtual device.
 
-## Target PC settings
+## PC requirements and recommended settings
 
-Default settings are 2048 MB RAM and 2 virtual CPU cores, with VirtIO video. This leaves memory for Windows on an 8 GB machine. If Windows becomes sluggish, reduce Android RAM to 1536 MB.
+- Windows 10/11 x64.
+- AMD-V/SVM enabled in BIOS/UEFI.
+- Windows Hypervisor Platform (WHPX) enabled in Windows Features.
+- At least 8 GB of host RAM is recommended; the default guest allocation is 2048 MB and 2 virtual CPU cores.
+- Software graphics (SwiftShader) is the default compatibility setting. The hardware GPU mode can be tested from Settings, but stability depends on the host driver.
 
-Ensure AMD SVM is enabled in BIOS/UEFI and Windows Hypervisor Platform is enabled in Windows Features. KEMTIZ includes an elevated action to enable WHPX; Windows must be restarted afterward. The CPU virtualization feature alone is not enough if SVM is disabled in firmware.
+On an AMD Athlon Silver 3050U with 8 GB RAM, close other memory-heavy applications while Android is running. Performance in 3D games will be limited by the processor and integrated graphics.
 
-## Copy APK files into Android
+## Install APK files
 
-1. Shut down the Android guest.
-2. In KEMTIZ, open **Настройки** → **Открыть общую папку APK**.
-3. Copy APK files into `%LOCALAPPDATA%\\KemtizEmulator\\Shared`. Use simple Latin filenames.
-4. Start Android again. KEMTIZ exposes that folder to the guest as a read-only virtual USB/FAT drive.
-5. In Android's Files app, browse the USB storage, select the APK and confirm installation. Android may ask permission to install unknown apps.
+1. Start Android.
+2. Open the **Приложения APK** tab.
+3. Select an .apk file and click **Установить в Android**.
+4. Android may ask for permission to install apps from the ADB source.
 
-QEMU snapshots the virtual FAT directory when the VM starts, so copy new files while Android is stopped and then start the VM again.
+ADB is included with the SDK installation; no separate Platform Tools installation is needed.
 
-## Optional ADB
+## Persistent data
 
-The APK page also has ADB controls. To use them, install Android Platform Tools separately, select its `adb.exe`, and enable network ADB in the guest if the Bliss build exposes that setting. The app forwards host TCP port 5555 to guest TCP port 5555. ADB is optional; the virtual USB/FAT folder is the default transfer method.
+KEMTIZ stores the Android SDK, AVD and user data under:
 
-## Components and source notes
+%LOCALAPPDATA%\KemtizEmulator
 
-- **QEMU** is an independent open-source machine emulator. Windows QEMU binaries are provided by the QEMU project and its Windows build maintainer. KEMTIZ installs QEMU through the WinGet package `SoftwareFreedomConservancy.QEMU` when needed. QEMU's Windows build is experimental; see https://www.qemu.org/download/ and https://qemu.weilnetz.de/w64/.
-- **Bliss OS** is an independent Android-on-PC project. The currently available public x86 ISO is an archived FOSS build from 2024. The project states that new public images are paused and older SourceForge builds are frozen archives without current updates/support. See https://blissos.org/ and https://sourceforge.net/projects/blissos-x86/files/Official/.
-- KEMTIZ is not affiliated with QEMU or Bliss OS. Their trademarks and software remain the property of their respective owners.
+The Android virtual device uses its own persistent userdata-qemu.img disk inside the AVD directory. Android apps, app data and settings are retained across normal emulator restarts and KEMTIZ application updates. Do not delete the KemtizEmulator data directory if you want to keep the virtual phone.
 
-## Current scope
+The app installer itself is stored separately under %LOCALAPPDATA%\Programs\KEMTIZ Emulator.
 
-KEMTIZ now automates dependency setup, Android runtime provisioning and first boot. It is not a reimplementation of BlueStacks and does not currently include proprietary ARM translation, Google Play certification, advanced 3D GPU passthrough, per-game key mapping, multi-instance support or guaranteed anti-cheat compatibility. Some apps and games built only for ARM may not work in an x86-64 Android guest.
+## What is and is not included
 
-## Data locations
+Included:
+- Automatic Android 11 setup.
+- AVD creation and persistent guest storage.
+- Emulator launch and stop.
+- ADB-powered APK installation.
+- Home, Back, Recents, volume and power shortcuts.
+- Screenshot capture.
+- RAM, CPU-core and graphics-mode settings.
 
-- Settings and guest files: `%LOCALAPPDATA%\\KemtizEmulator`
-- Android disk: `devices\\Kemtiz-Android.qcow2`
-- Android kernel: `devices\\kernel`
-- Android initrd: `devices\\initrd.img`
-- APK transfer folder: `Shared`
+Not included in this version:
+- Custom per-game touch mapping (for example WASD-to-touch overlays).
+- Multiple simultaneous Android instances.
+- Guaranteed compatibility with all games, anti-cheat systems or ARM-only apps.
+- Google Play Store certification.
 
+## Build from source
+
+The project uses .NET 8 WPF. Run:
+
+dotnet publish src/KemtizEmulator/KemtizEmulator.csproj -c Release -r win-x64 --self-contained true
+
+The GitHub Actions workflow builds the self-contained Windows application and packages it using Inno Setup.
+
+## Third-party components
+
+KEMTIZ downloads third-party components from their official sources at first run:
+- Android SDK Command-line Tools and Android Emulator: Google Android Developers — https://developer.android.com/studio
+- Java 17 runtime: Eclipse Adoptium — https://adoptium.net/
+
+KEMTIZ is an independent project and is not affiliated with Google or Eclipse Adoptium. Third-party components remain subject to their own license terms.
