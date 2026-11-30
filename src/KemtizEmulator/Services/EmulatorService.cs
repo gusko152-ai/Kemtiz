@@ -1,5 +1,4 @@
 using System.IO;
-using System.IO.Compression;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -20,9 +19,9 @@ public sealed class EmulatorService
         "https://sourceforge.net/projects/blissos-x86/files/latest/download";
     public const string BlissSha256 =
         "97a59efca5bd675d1b062931cd3642d8262bac392e9adfba63a38fb43ff0f255";
-    public const string RuntimeArchiveUrl =
-        "https://github.com/gusko152-ai/Kemtiz/releases/download/android-runtime/KEMTIZ-Android-Runtime.zip";
-    public const string RuntimeSha256Url = RuntimeArchiveUrl + ".sha256";
+    public const string RuntimeReleaseBase =
+        "https://github.com/gusko152-ai/Kemtiz/releases/download/android-runtime/";
+    public const string RuntimeManifestUrl = RuntimeReleaseBase + "SHA256SUMS";
     public const string QemuInstallerUrl =
         "https://qemu.weilnetz.de/w64/qemu-w64-setup-20260811.exe";
     public const string QemuSha512 =
@@ -34,7 +33,9 @@ public sealed class EmulatorService
     public string DiskPath => Path.Combine(DataRoot, "devices", "Kemtiz-Android.qcow2");
     public string KernelPath => Path.Combine(DataRoot, "devices", "kernel");
     public string InitrdPath => Path.Combine(DataRoot, "devices", "initrd.img");
-    public string RuntimeArchivePath => Path.Combine(DataRoot, "downloads", "KEMTIZ-Android-Runtime.zip");
+    public string RuntimeDiskDownloadPath => Path.Combine(DataRoot, "downloads", "KEMTIZ-Android-Disk.qcow2");
+    public string RuntimeKernelDownloadPath => Path.Combine(DataRoot, "downloads", "kernel");
+    public string RuntimeInitrdDownloadPath => Path.Combine(DataRoot, "downloads", "initrd.img");
     public string SharedPath => Path.Combine(DataRoot, "Shared");
     public string QemuPath => FindProgram("qemu-system-x86_64.exe");
     public string QemuImgPath => FindProgram("qemu-img.exe");
@@ -148,42 +149,37 @@ public sealed class EmulatorService
         var downloads = Path.Combine(DataRoot, "downloads");
         Directory.CreateDirectory(downloads);
         Directory.CreateDirectory(Path.GetDirectoryName(DiskPath)!);
-
         LogicallyDeleteInvalidRuntime();
 
-        var checksumText = await Http.GetStringAsync(RuntimeSha256Url, token);
-        var expectedHash = checksumText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(expectedHash) || expectedHash.Length != 64 ||
-            !expectedHash.All(Uri.IsHexDigit))
-            throw new InvalidDataException("Сервер сборки Android вернул некорректную SHA-256 контрольную сумму.");
-
-        await DownloadAndVerifyAsync(RuntimeArchiveUrl, RuntimeArchivePath, expectedHash,
-            "SHA256", progress, token);
-
-        var staging = Path.Combine(downloads, "runtime-extract");
-        if (Directory.Exists(staging)) Directory.Delete(staging, true);
-        Directory.CreateDirectory(staging);
-        try
+        var manifest = await Http.GetStringAsync(RuntimeManifestUrl, token);
+        var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in manifest.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            ZipFile.ExtractToDirectory(RuntimeArchivePath, staging, true);
-            var disk = Directory.GetFiles(staging, "*.qcow2", SearchOption.AllDirectories).FirstOrDefault();
-            var kernel = Directory.GetFiles(staging, "kernel", SearchOption.AllDirectories).FirstOrDefault();
-            var initrd = Directory.GetFiles(staging, "initrd.img", SearchOption.AllDirectories).FirstOrDefault();
-            if (disk is null || kernel is null || initrd is null)
-                throw new InvalidDataException("Архив Android неполный: не найдены виртуальный диск, kernel или initrd.img.");
+            var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2 && parts[0].Length == 64 && parts[0].All(Uri.IsHexDigit))
+                hashes[parts[^1].TrimStart('*')] = parts[0];
+        }
 
-            File.Copy(disk, DiskPath, true);
-            File.Copy(kernel, KernelPath, true);
-            File.Copy(initrd, InitrdPath, true);
-        }
-        finally
+        async Task Fetch(string fileName, string destination, int start, int span)
         {
-            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            if (!hashes.TryGetValue(fileName, out var hash))
+                throw new InvalidDataException($"В манифесте Android отсутствует SHA-256 для {fileName}.");
+            var url = RuntimeReleaseBase + fileName;
+            var stage = new Progress<int>(p => progress?.Report(start + p * span / 100));
+            await DownloadAndVerifyAsync(url, destination, hash, "SHA256", stage, token);
         }
+
+        await Fetch("KEMTIZ-Android-Disk.qcow2", RuntimeDiskDownloadPath, 0, 85);
+        await Fetch("kernel", RuntimeKernelDownloadPath, 85, 8);
+        await Fetch("initrd.img", RuntimeInitrdDownloadPath, 93, 7);
+
+        File.Copy(RuntimeDiskDownloadPath, DiskPath, true);
+        File.Copy(RuntimeKernelDownloadPath, KernelPath, true);
+        File.Copy(RuntimeInitrdDownloadPath, InitrdPath, true);
 
         if (!IsAndroidInstalled)
-            throw new InvalidDataException("Не удалось подготовить файлы Android после распаковки.");
+            throw new InvalidDataException("Не удалось подготовить файлы Android после загрузки.");
+        progress?.Report(100);
     }
 
     private void LogicallyDeleteInvalidRuntime()
