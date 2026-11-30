@@ -288,18 +288,15 @@
                         <ComboBox x:Name="RamBox" Grid.Column="1" SelectedIndex="1">
                             <ComboBoxItem Content="1536 МБ" Tag="1536"/>
                             <ComboBoxItem Content="2048 МБ (рекомендуется)" Tag="2048"/>
-                            <ComboBoxItem Content="2560 МБ" Tag="2560"/>
                         </ComboBox>
                         <TextBlock Text="Ядра процессора" Grid.Row="1" VerticalAlignment="Center" Margin="4,10"/>
-                        <ComboBox x:Name="CpuBox" Grid.Row="1" Grid.Column="1" SelectedIndex="1">
-                            <ComboBoxItem Content="1 ядро" Tag="1"/>
-                            <ComboBoxItem Content="2 ядра" Tag="2"/>
+                        <ComboBox x:Name="CpuBox" Grid.Row="1" Grid.Column="1" SelectedIndex="0">
+                            <ComboBoxItem Content="2 ядра (оптимально для этого ПК)" Tag="2"/>
                         </ComboBox>
                         <TextBlock Text="Графика" Grid.Row="2" VerticalAlignment="Center" Margin="4,10"/>
                         <ComboBox x:Name="GpuBox" Grid.Row="2" Grid.Column="1" SelectedIndex="0">
-                            <ComboBoxItem Content="Автоматически (рекомендуется)" Tag="auto"/>
-                            <ComboBoxItem Content="Программная (SwiftShader)" Tag="swiftshader"/>
-                            <ComboBoxItem Content="Аппаратная (Host)" Tag="host"/>
+                            <ComboBoxItem Content="Аппаратная графика Radeon (быстрее)" Tag="host"/>
+                            <ComboBoxItem Content="Программная SwiftShader (резерв)" Tag="swiftshader"/>
                         </ComboBox>
                     </Grid>
                     <WrapPanel Margin="0,12,0,0">
