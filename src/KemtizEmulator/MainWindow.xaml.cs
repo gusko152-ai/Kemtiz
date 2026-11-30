@@ -1,7 +1,6 @@
-using System.Windows.Input;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
-using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -14,20 +13,16 @@ public partial class MainWindow : Window
 {
     private readonly EmulatorService _service = new();
     private AppSettings _settings = AppSettings.Load();
-    private Process? _vm;
+    private Process? _androidProcess;
     private bool _busy;
 
     public MainWindow()
     {
         InitializeComponent();
         LoadSettingsToUi();
-        if (string.IsNullOrWhiteSpace(_settings.AdbPath))
-            AdbPathBox.Text = _service.DefaultAdbPath;
-        else
-            AdbPathBox.Text = _settings.AdbPath;
-
         Log("KEMTIZ Emulator запущен.");
-        Log($"Данные устройства: {_service.DataRoot}");
+        Log($"Папка Android и пользовательские данные: {_service.DataRoot}");
+        Log("Целевая система: Android 11 (API 30), x86_64.");
         UpdateStatus();
     }
 
@@ -35,7 +30,7 @@ public partial class MainWindow : Window
     {
         SelectTag(RamBox, _settings.RamMb.ToString());
         SelectTag(CpuBox, _settings.CpuCores.ToString());
-        SelectTag(GpuBox, _settings.VideoAdapter);
+        SelectTag(GpuBox, _settings.GpuMode);
     }
 
     private static void SelectTag(ComboBox box, string tag)
@@ -54,6 +49,7 @@ public partial class MainWindow : Window
     private void SetBusy(bool value)
     {
         _busy = value;
+        PrepareButton.IsEnabled = !value;
         Mouse.OverrideCursor = value ? System.Windows.Input.Cursors.Wait : null;
     }
 
@@ -66,105 +62,326 @@ public partial class MainWindow : Window
         });
     }
 
-    private void SetProgress(string text, int? percent = null)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            ProgressText.Text = text;
-            if (percent.HasValue) DownloadProgress.Value = percent.Value;
-        });
-    }
-
     private void UpdateStatus()
     {
-        if (_vm is { HasExited: false })
+        if (_androidProcess is { HasExited: false })
         {
             StatusText.Text = "● Android запущен";
             StatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
         }
         else if (_service.IsAndroidInstalled)
         {
-            StatusText.Text = "● Android установлен";
+            StatusText.Text = "● Android 11 установлен";
             StatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
-        }
-        else if (File.Exists(_service.DiskPath))
-        {
-            StatusText.Text = "● Готов к установке";
-            StatusText.Foreground = System.Windows.Media.Brushes.Khaki;
         }
         else
         {
-            StatusText.Text = "● Не настроен";
-            StatusText.Foreground = System.Windows.Media.Brushes.Orange;
+            StatusText.Text = "● Требуется установка";
+            StatusText.Foreground = System.Windows.Media.Brushes.Khaki;
         }
+    }
+
+    private void UpdateInstallProgress(InstallProgressInfo info)
+    {
+        ProgressText.Text = info.Stage;
+
+        if (info.Percent.HasValue)
+            DownloadProgress.Value = Math.Clamp(info.Percent.Value, 0, 100);
+
+        if (info.DownloadedBytes.HasValue)
+        {
+            DownloadedText.Text = FormatMegabytes(info.DownloadedBytes.Value);
+            TotalText.Text = info.TotalBytes.HasValue
+                ? FormatMegabytes(info.TotalBytes.Value)
+                : "неизвестно";
+            RemainingText.Text = info.TotalBytes.HasValue
+                ? FormatMegabytes(Math.Max(0, info.TotalBytes.Value - info.DownloadedBytes.Value))
+                : "—";
+            SpeedText.Text = info.BytesPerSecond.HasValue
+                ? FormatSpeed(info.BytesPerSecond.Value)
+                : "—";
+            EtaText.Text = info.Remaining.HasValue
+                ? FormatDuration(info.Remaining.Value)
+                : "—";
+        }
+        else
+        {
+            DownloadedText.Text = "SDK Manager";
+            TotalText.Text = "—";
+            RemainingText.Text = "—";
+            SpeedText.Text = "по данным Google";
+            EtaText.Text = "—";
+        }
+    }
+
+    private static string FormatMegabytes(long bytes) =>
+        (bytes / 1024d / 1024d).ToString("N1", CultureInfo.InvariantCulture) + " MB";
+
+    private static string FormatSpeed(double bytesPerSecond) =>
+        (bytesPerSecond / 1024d / 1024d).ToString("N2", CultureInfo.InvariantCulture) + " MB/s";
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        if (duration.TotalHours >= 1)
+            return $"{(int)duration.TotalHours} ч {duration.Minutes:00} мин";
+        if (duration.TotalMinutes >= 1)
+            return $"{duration.Minutes} мин {duration.Seconds:00} сек";
+        return $"{Math.Max(0, duration.Seconds)} сек";
     }
 
     private async void Prepare_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
+
+        if (LicenseAcceptCheck.IsChecked != true)
+        {
+            MessageBox.Show(
+                "Перед загрузкой Android SDK необходимо подтвердить принятие лицензионных условий Google.",
+                "Требуется согласие с лицензией",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var answer = MessageBox.Show(
+            "KEMTIZ загрузит официальные инструменты Android и образ Android 11. " +
+            "Для первой установки потребуется интернет и несколько гигабайт свободного места. Продолжить?",
+            "Установка Android 11",
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
         SetBusy(true);
+        DownloadProgress.Value = 0;
+        DownloadedText.Text = "0 MB";
+        TotalText.Text = "—";
+        RemainingText.Text = "—";
+        SpeedText.Text = "—";
+        EtaText.Text = "—";
+
         try
         {
-            if (string.IsNullOrWhiteSpace(_service.QemuPath))
-            {
-                Log("QEMU не найден. Устанавливаю его автоматически через winget…");
-                SetProgress("Автоматическая установка QEMU", 0);
-                await _service.EnsureQemuInstalledAsync();
-                Log("QEMU установлен: " + _service.QemuPath);
-            }
-            else
-            {
-                Log("QEMU найден: " + _service.QemuPath);
-            }
-
-            var systemCheck = await CheckVirtualizationAsync();
-            Log(systemCheck);
-
-            Log("Загружаю подготовленный Android Runtime. Проверка SHA-256 включена…");
-            SetProgress("Загрузка Android Runtime", 0);
-            await _service.EnsureAndroidRuntimeAsync(
-                new Progress<int>(p => SetProgress($"Загрузка Android: {p}%", p)));
-            Log("Android Runtime проверен и установлен в виртуальное устройство.");
-            SetProgress("Android готов к запуску", 100);
+            Log("Начата подготовка официального Android 11 SDK.");
+            var progress = new Progress<InstallProgressInfo>(UpdateInstallProgress);
+            await _service.EnsureAndroidReadyAsync(progress);
+            Log("Android 11 установлен. Виртуальный диск пользователя создан и готов к сохранению данных.");
+            ProgressText.Text = "Android 11 готов к запуску";
+            DownloadProgress.Value = 100;
             UpdateStatus();
+
             MessageBox.Show(
-                "Подготовка завершена. Нажми «Запустить телефон». При первом запуске Android покажет обычную первоначальную настройку.",
-                "KEMTIZ Emulator", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Android 11 успешно подготовлен. Теперь нажми «Запустить телефон».",
+                "KEMTIZ Emulator",
+                MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            Log("ОШИБКА: " + ex.Message);
-            MessageBox.Show(ex.Message, "KEMTIZ Emulator", MessageBoxButton.OK, MessageBoxImage.Error);
-            SetProgress("Ошибка подготовки");
+            Log("ОШИБКА УСТАНОВКИ: " + ex);
+            ProgressText.Text = "Ошибка установки — смотри журнал";
+            MessageBox.Show(
+                ex.Message,
+                "Не удалось установить Android 11",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            UpdateStatus();
         }
-        finally { SetBusy(false); }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
-    private async Task<string> CheckVirtualizationAsync()
+    private void LaunchAndroid_Click(object sender, RoutedEventArgs e)
     {
-        const string script = "$cpu=Get-CimInstance Win32_Processor | Select-Object -First 1; " +
-            "$whpx=Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -ErrorAction SilentlyContinue; " +
-            "'AMD_SVM=' + $cpu.VirtualizationFirmwareEnabled; " +
-            "'WHPX=' + $whpx.State";
-        var psi = new ProcessStartInfo("powershell.exe")
-        {
-            Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"" + script + "\"",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
         try
         {
-            using var p = Process.Start(psi)!;
-            var output = await p.StandardOutput.ReadToEndAsync();
-            await p.WaitForExitAsync();
-            return "Проверка виртуализации: " + output.Trim().Replace(Environment.NewLine, " | ");
+            if (_androidProcess is { HasExited: false })
+            {
+                MessageBox.Show("Android уже запущен.", "KEMTIZ",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (!_service.IsAndroidInstalled)
+            {
+                MessageBox.Show("Сначала выполни установку Android 11 на вкладке «Главная».",
+                    "Android ещё не установлен", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            SaveSettingsFromUi();
+            _service.ApplySettings(_settings);
+            _androidProcess = _service.StartAndroid(_settings, Log);
+            _androidProcess.Exited += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                Log("Окно Android Emulator закрыто.");
+                _androidProcess?.Dispose();
+                _androidProcess = null;
+                UpdateStatus();
+            });
+
+            Log("Android 11 запущен. Пользовательские данные сохраняются в AVD userdata-диске.");
+            UpdateStatus();
         }
         catch (Exception ex)
         {
-            return "Не удалось автоматически проверить WHPX: " + ex.Message;
+            Log("Ошибка запуска Android: " + ex);
+            MessageBox.Show(
+                ex.Message + Environment.NewLine + Environment.NewLine +
+                "Проверь, что AMD SVM включён в BIOS/UEFI и Windows Hypervisor Platform включена в компонентах Windows.",
+                "Ошибка запуска",
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private async void StopAndroid_Click(object sender, RoutedEventArgs e)
+    {
+        if (_androidProcess is not { HasExited: false })
+        {
+            UpdateStatus();
+            return;
+        }
+
+        try
+        {
+            Log("Отправляю Android команду штатного завершения…");
+            await _service.StopAndroidAsync(_androidProcess);
+            Log("Android Emulator закрыт.");
+        }
+        catch (Exception ex)
+        {
+            Log("Не удалось штатно завершить Android: " + ex.Message);
+            MessageBox.Show(ex.Message, "Завершение Android",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            if (_androidProcess is { HasExited: true })
+            {
+                _androidProcess.Dispose();
+                _androidProcess = null;
+            }
+            UpdateStatus();
+        }
+    }
+
+    private async void QuickAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (_androidProcess is not { HasExited: false })
+        {
+            MessageBox.Show("Сначала запусти Android.", "KEMTIZ",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (sender is not Button button || button.Tag is null) return;
+
+        try
+        {
+            var result = await _service.RunAdbAsync(
+                new[] { "shell", "input", "keyevent", button.Tag.ToString()! });
+            if (result.ExitCode != 0)
+                Log("ADB: " + result.Output);
+        }
+        catch (Exception ex)
+        {
+            Log("Команда управления не выполнена: " + ex.Message);
+        }
+    }
+
+    private async void OpenAndroidSettings_Click(object sender, RoutedEventArgs e)
+    {
+        await RunPhoneCommandAsync(
+            new[] { "shell", "am", "start", "-a", "android.settings.SETTINGS" },
+            "Открыть настройки Android");
+    }
+
+    private async Task RunPhoneCommandAsync(IEnumerable<string> args, string title)
+    {
+        if (_androidProcess is not { HasExited: false })
+        {
+            MessageBox.Show("Сначала запусти Android.", title,
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var result = await _service.RunAdbAsync(args);
+            Log(result.Output);
+            if (result.ExitCode != 0)
+                MessageBox.Show(result.Output, title,
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            Log(title + ": " + ex.Message);
+            MessageBox.Show(ex.Message, title,
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void Screenshot_Click(object sender, RoutedEventArgs e)
+    {
+        if (_androidProcess is not { HasExited: false })
+        {
+            MessageBox.Show("Сначала запусти Android.", "Скриншот",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var file = Path.Combine(_service.ScreenshotPath,
+                "KEMTIZ-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png");
+            await _service.CaptureScreenshotAsync(file);
+            Log("Скриншот сохранён: " + file);
+            MessageBox.Show("Скриншот сохранён в папку Screenshots KEMTIZ.",
+                "Скриншот", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            Log("Ошибка скриншота: " + ex.Message);
+            MessageBox.Show(ex.Message, "Скриншот",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ControlHelp_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBox.Show(
+            "Клавиатура и мышь передаются Android Emulator как стандартный ввод. " +
+            "Клавиши Home, Back, Recent, громкость и питание можно нажимать на вкладке «Управление»; " +
+            "справа в окне Android доступна боковая панель эмулятора." +
+            Environment.NewLine + Environment.NewLine +
+            "Настраиваемая игровая раскладка (например, WASD → координаты касаний) в этой версии ещё не реализована.",
+            "Управление KEMTIZ",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void SaveSettingsFromUi()
+    {
+        _settings.RamMb = SelectedInt(RamBox, 2048);
+        _settings.CpuCores = SelectedInt(CpuBox, 2);
+        _settings.GpuMode = SelectedTag(GpuBox, "swiftshader_indirect");
+        _settings.Save();
+    }
+
+    private static int SelectedInt(ComboBox box, int fallback)
+    {
+        if (box.SelectedItem is ComboBoxItem item &&
+            int.TryParse(item.Tag?.ToString(), out var value))
+            return value;
+        return fallback;
+    }
+
+    private static string SelectedTag(ComboBox box, string fallback) =>
+        (box.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? fallback;
+
+    private void SaveSettings_Click(object sender, RoutedEventArgs e)
+    {
+        SaveSettingsFromUi();
+        _service.ApplySettings(_settings);
+        Log($"Настройки сохранены: RAM={_settings.RamMb} MB, CPU={_settings.CpuCores}, GPU={_settings.GpuMode}.");
+        MessageBox.Show("Настройки сохранены. Они применятся при следующем запуске Android.",
+            "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private async void CheckSystem_Click(object sender, RoutedEventArgs e)
@@ -172,11 +389,19 @@ public partial class MainWindow : Window
         SetBusy(true);
         try
         {
-            var info = await CheckVirtualizationAsync();
-            Log(info);
-            MessageBox.Show(info + Environment.NewLine + Environment.NewLine +
-                "Для ускорения нужен AMD SVM (в BIOS/UEFI) и Windows Hypervisor Platform (WHPX) в компонентах Windows.",
-                "Проверка системы", MessageBoxButton.OK, MessageBoxImage.Information);
+            var acceleration = await _service.CheckAccelerationAsync();
+            Log("Проверка Android Emulator: " + acceleration);
+            MessageBox.Show(
+                acceleration + Environment.NewLine + Environment.NewLine +
+                "Для ускорения на AMD включи SVM в BIOS/UEFI и компонент Windows Hypervisor Platform (WHPX).",
+                "Проверка виртуализации",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            Log("Проверка ускорения: " + ex.Message);
+            MessageBox.Show(ex.Message, "Проверка системы",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { SetBusy(false); }
     }
@@ -185,9 +410,14 @@ public partial class MainWindow : Window
     {
         try
         {
-            var answer = MessageBox.Show("Windows включит компонент Hypervisor Platform от имени администратора. После завершения потребуется перезагрузить ПК. Продолжить?",
-                "Включение WHPX", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var answer = MessageBox.Show(
+                "Windows включит компонент Windows Hypervisor Platform от имени администратора. " +
+                "После завершения потребуется перезагрузить ПК. Продолжить?",
+                "Включение WHPX",
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+
             if (answer != MessageBoxResult.Yes) return;
+
             var psi = new ProcessStartInfo("dism.exe")
             {
                 Arguments = "/Online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart",
@@ -200,129 +430,20 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log("Не удалось включить WHPX: " + ex.Message);
-            MessageBox.Show(ex.Message, "WHPX", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(ex.Message, "WHPX",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-    }
-
-    private void InstallAndroid_Click(object sender, RoutedEventArgs e)
-    {
-        StartVm();
-    }
-
-    private void LaunchAndroid_Click(object sender, RoutedEventArgs e)
-    {
-        StartVm();
-    }
-
-    private void StartVm()
-    {
-        try
-        {
-            if (_vm is { HasExited: false })
-            {
-                MessageBox.Show("Android уже запущен.", "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            SaveSettingsFromUi();
-            if (!_service.IsAndroidInstalled)
-            {
-                MessageBox.Show("Сначала нажми «Подготовить Android».", "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            _vm = _service.StartAndroid(_settings, Log);
-            _vm.Exited += (_, _) => Dispatcher.Invoke(() =>
-            {
-                Log("Процесс QEMU завершён.");
-                _vm?.Dispose();
-                _vm = null;
-                UpdateStatus();
-            });
-            Log("Запущен Android в отдельном окне QEMU.");
-            UpdateStatus();
-        }
-        catch (Exception ex)
-        {
-            Log("Не удалось запустить Android: " + ex.Message);
-            MessageBox.Show(ex.Message + Environment.NewLine + Environment.NewLine +
-                "Проверь, что WHPX включён в Windows и AMD SVM включён в BIOS/UEFI.",
-                "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private async void StopAndroid_Click(object sender, RoutedEventArgs e)
-    {
-        if (_vm is not { HasExited: false })
-        {
-            UpdateStatus();
-            return;
-        }
-
-        Log("Отправляю гостевой системе команду штатного выключения…");
-        var sent = await _service.RequestGuestShutdownAsync();
-        if (!sent)
-        {
-            MessageBox.Show("Не удалось связаться с монитором QEMU. Закрой окно Android штатно через меню питания гостевой системы.", "Выключение Android", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        await Task.Delay(1500);
-        Log("Команда выключения отправлена. Дождись закрытия окна Android.");
-    }
-
-    private void SaveSettingsFromUi()
-    {
-        _settings.RamMb = SelectedInt(RamBox, 2048);
-        _settings.CpuCores = SelectedInt(CpuBox, 2);
-        _settings.VideoAdapter = SelectedTag(GpuBox, "virtio");
-        _settings.AdbPath = AdbPathBox.Text.Trim();
-        _settings.Save();
-    }
-
-    private static int SelectedInt(ComboBox box, int fallback)
-    {
-        if (box.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var value)) return value;
-        return fallback;
-    }
-
-    private static string SelectedTag(ComboBox box, string fallback)
-    {
-        return (box.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? fallback;
-    }
-
-    private void SaveSettings_Click(object sender, RoutedEventArgs e)
-    {
-        SaveSettingsFromUi();
-        Log($"Настройки сохранены: RAM={_settings.RamMb} MB, CPU={_settings.CpuCores}, GPU={_settings.VideoAdapter}.");
-        MessageBox.Show("Настройки сохранены.", "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Information);
-    }
-
-    private void BrowseAdb_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog { Filter = "ADB (adb.exe)|adb.exe|Все файлы|*.*", Title = "Выбери adb.exe" };
-        if (dialog.ShowDialog() == true) AdbPathBox.Text = dialog.FileName;
     }
 
     private void BrowseApk_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Android APK (*.apk)|*.apk", Title = "Выбери APK" };
-        if (dialog.ShowDialog() == true) ApkPathBox.Text = dialog.FileName;
-    }
-
-    private string ResolveAdbPath()
-    {
-        var path = AdbPathBox.Text.Trim();
-        if (File.Exists(path)) return path;
-        if (!string.IsNullOrWhiteSpace(_service.DefaultAdbPath)) return _service.DefaultAdbPath;
-        return "";
-    }
-
-    private async void ConnectAdb_Click(object sender, RoutedEventArgs e)
-    {
-        await RunAdbActionAsync(new[] { "connect", "127.0.0.1:5555" }, "Подключение ADB");
-    }
-
-    private async void CheckAdb_Click(object sender, RoutedEventArgs e)
-    {
-        await RunAdbActionAsync(new[] { "devices", "-l" }, "Список устройств");
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Android APK (*.apk)|*.apk|Все файлы|*.*",
+            Title = "Выбери APK-файл"
+        };
+        if (dialog.ShowDialog() == true)
+            ApkPathBox.Text = dialog.FileName;
     }
 
     private async void InstallApk_Click(object sender, RoutedEventArgs e)
@@ -330,78 +451,65 @@ public partial class MainWindow : Window
         var apk = ApkPathBox.Text.Trim();
         if (!File.Exists(apk))
         {
-            MessageBox.Show("Выбери существующий APK-файл.", "Установка APK", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Выбери существующий APK-файл.",
+                "Установка APK", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        var adb = ResolveAdbPath();
-        if (string.IsNullOrWhiteSpace(adb))
+
+        if (_androidProcess is not { HasExited: false })
         {
-            MessageBox.Show("Не найден adb.exe. Установи Android Platform Tools и укажи путь к adb.exe.", "ADB не найден", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Сначала запусти Android.",
+                "Установка APK", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         SetBusy(true);
         try
         {
-            var connect = await _service.RunAdbAsync(adb, new[] { "connect", "127.0.0.1:5555" });
-            Log(connect.Output.Trim());
-            var result = await _service.RunAdbAsync(adb, new[] { "install", "-r", apk });
-            Log(result.Output.Trim());
-            if (result.ExitCode == 0 && result.Output.Contains("Success", StringComparison.OrdinalIgnoreCase))
-                MessageBox.Show("APK успешно установлен.", "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Information);
+            var result = await _service.RunAdbAsync(new[] { "install", "-r", apk });
+            Log(result.Output);
+            if (result.ExitCode == 0 &&
+                result.Output.Contains("Success", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("APK успешно установлен в Android 11.",
+                    "KEMTIZ", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
             else
-                MessageBox.Show("ADB не смог установить APK. Проверь подключение ADB по сети в Bliss OS и повтори команду «Подключить ADB».\n\n" + result.Output,
-                    "Ошибка установки APK", MessageBoxButton.OK, MessageBoxImage.Warning);
+            {
+                MessageBox.Show(result.Output, "Не удалось установить APK",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {
-            Log("Ошибка ADB: " + ex.Message);
-            MessageBox.Show(ex.Message, "ADB", MessageBoxButton.OK, MessageBoxImage.Error);
+            Log("Ошибка установки APK: " + ex.Message);
+            MessageBox.Show(ex.Message, "Установка APK",
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        finally { SetBusy(false); }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
-    private async Task RunAdbActionAsync(IEnumerable<string> args, string title)
-    {
-        var adb = ResolveAdbPath();
-        if (string.IsNullOrWhiteSpace(adb))
-        {
-            MessageBox.Show("Не найден adb.exe. Укажи путь в поле ADB.", title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        SetBusy(true);
-        try
-        {
-            var result = await _service.RunAdbAsync(adb, args);
-            Log(result.Output.Trim());
-            if (result.ExitCode != 0)
-                MessageBox.Show(result.Output, title, MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        catch (Exception ex)
-        {
-            Log(ex.Message);
-            MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally { SetBusy(false); }
-    }
+    private void OpenApkFolder_Click(object sender, RoutedEventArgs e) =>
+        OpenFolder(_service.SharedPath);
 
-    private void OpenDataFolder_Click(object sender, RoutedEventArgs e)
-    {
-        Process.Start(new ProcessStartInfo("explorer.exe", _service.DataRoot) { UseShellExecute = true });
-    }
+    private void OpenDataFolder_Click(object sender, RoutedEventArgs e) =>
+        OpenFolder(_service.DataRoot);
 
-    private void OpenSharedFolder_Click(object sender, RoutedEventArgs e)
+    private static void OpenFolder(string path)
     {
-        Process.Start(new ProcessStartInfo("explorer.exe", _service.SharedPath) { UseShellExecute = true });
-        Log("Открыта папка передачи APK. Скопируй APK сюда, выключи Android и запусти его снова: KEMTIZ подключает папку как виртуальный USB-накопитель.");
+        Directory.CreateDirectory(path);
+        Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
     }
 
     private void ClearLog_Click(object sender, RoutedEventArgs e) => LogBox.Clear();
 
     protected override void OnClosed(EventArgs e)
     {
-        if (_vm is { HasExited: false })
-            Log("Окно KEMTIZ закрыто, QEMU оставлен работать. Выключи Android штатно перед следующим запуском.");
+        if (_androidProcess is { HasExited: false })
+            Log("Окно KEMTIZ закрыто; Android оставлен работать. Перед выключением используй штатное меню питания.");
         base.OnClosed(e);
     }
 }
