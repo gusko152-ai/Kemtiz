@@ -33,9 +33,9 @@ public sealed class EmulatorService
     public string DiskPath => Path.Combine(DataRoot, "devices", "Kemtiz-Android.qcow2");
     public string KernelPath => Path.Combine(DataRoot, "devices", "kernel");
     public string InitrdPath => Path.Combine(DataRoot, "devices", "initrd.img");
-    public string RuntimeDiskDownloadPath => Path.Combine(DataRoot, "downloads", "KEMTIZ-Android-Disk.qcow2");
-    public string RuntimeKernelDownloadPath => Path.Combine(DataRoot, "downloads", "kernel");
-    public string RuntimeInitrdDownloadPath => Path.Combine(DataRoot, "downloads", "initrd.img");
+    public string RuntimeDiskDownloadPath => DiskPath;
+    public string RuntimeKernelDownloadPath => KernelPath;
+    public string RuntimeInitrdDownloadPath => InitrdPath;
     public string SharedPath => Path.Combine(DataRoot, "Shared");
     public string QemuPath => FindProgram("qemu-system-x86_64.exe");
     public string QemuImgPath => FindProgram("qemu-img.exe");
@@ -172,10 +172,6 @@ public sealed class EmulatorService
         await Fetch("KEMTIZ-Android-Disk.qcow2", RuntimeDiskDownloadPath, 0, 85);
         await Fetch("kernel", RuntimeKernelDownloadPath, 85, 8);
         await Fetch("initrd.img", RuntimeInitrdDownloadPath, 93, 7);
-
-        File.Copy(RuntimeDiskDownloadPath, DiskPath, true);
-        File.Copy(RuntimeKernelDownloadPath, KernelPath, true);
-        File.Copy(RuntimeInitrdDownloadPath, InitrdPath, true);
 
         if (!IsAndroidInstalled)
             throw new InvalidDataException("Не удалось подготовить файлы Android после загрузки.");
