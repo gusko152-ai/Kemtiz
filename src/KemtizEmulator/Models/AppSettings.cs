@@ -18,12 +18,14 @@ public sealed class AppSettings
         try
         {
             if (File.Exists(SettingsPath))
+            {
                 var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new();
                 loaded.RamMb = Math.Clamp(loaded.RamMb, 1536, 2048);
                 loaded.CpuCores = 2;
                 if (string.IsNullOrWhiteSpace(loaded.GpuMode) || loaded.GpuMode == "auto")
                     loaded.GpuMode = "host";
                 return loaded;
+            }
         }
         catch { }
 
