@@ -92,7 +92,6 @@ public sealed class EmulatorService
 
             progress?.Report(new("Загрузка Android Emulator, ADB и системного образа Android 11…", Percent: 15));
             var installArgs =
-                "--install " +
                 Quote("emulator") + " " +
                 Quote("platform-tools") + " " +
                 Quote("platforms;android-30") + " " +
