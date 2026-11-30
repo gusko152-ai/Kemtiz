@@ -1,0 +1,47 @@
+name: Build KEMTIZ Windows Installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish self-contained Windows app
+        shell: pwsh
+        run: dotnet publish src/KemtizEmulator/KemtizEmulator.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $compiler = Get-ChildItem 'C:\Program Files (x86)' -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $compiler) { $compiler = Get-ChildItem 'C:\Program Files' -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          if (-not $compiler) { throw 'ISCC.exe not found' }
+          & $compiler.FullName '/DAppVersion=1.0.0' 'setup/KemtizEmulator.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compile failed' }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: KEMTIZ-Emulator-Setup-x64
+          path: setup/Output/Kemtiz-Emulator-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 30
