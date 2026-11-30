@@ -32,7 +32,7 @@ The first setup requires an internet connection and several GB of free disk spac
 - AMD-V/SVM enabled in BIOS/UEFI.
 - Windows Hypervisor Platform (WHPX) enabled in Windows Features.
 - At least 8 GB of host RAM is recommended; the default guest allocation is 2048 MB and 2 virtual CPU cores.
-- Software graphics (SwiftShader) is the default compatibility setting. The hardware GPU mode can be tested from Settings, but stability depends on the host driver.
+- Graphics mode is set to Auto by default so the emulator chooses hardware or software rendering for the host. SwiftShader is available as a compatibility fallback; Host mode can be tested if the AMD graphics driver supports it.
 
 On an AMD Athlon Silver 3050U with 8 GB RAM, close other memory-heavy applications while Android is running. Performance in 3D games will be limited by the processor and integrated graphics.
 
